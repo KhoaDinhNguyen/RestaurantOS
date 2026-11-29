@@ -63,18 +63,24 @@ Switching a product on can still answer "unavailable (stock)" when there is not 
 
 ## Customer (delivery-app user)
 
+From top to bottom: your order history, the two searches side by side, then the menu of the restaurant you open.
+
 1. Enter **my geohash cell** at the top right (default `w21z7`).
-2. Under **Restaurants in my cell**, press **Search** (the button names the cell), optionally with a cuisine or product name. Only that one cell is searched, not its neighbours.
+2. Under **Restaurants in my cell**, press **Search** (the button names the cell), optionally with a cuisine or product name. Only that one cell is searched, not its neighbours. The panel says how many restaurants it found; a long list scrolls inside the panel (about 15 rows show at a time), so the menu below stays close.
 3. Press **Open menu** on a restaurant. Its button then reads "selected".
-4. In **Menu of ...**, enter quantities and press **Place order**. The order carries the simulated day and time. The button stays greyed out until at least one quantity is filled in and there is a simulated day (before the first run, pick one in the header). The menu refreshes every 5 seconds.
+4. In **Menu of ...**, enter quantities and press **Place order**. The order carries the simulated day and time. The button stays greyed out until at least one quantity is filled in and there is a simulated day (before the first run, pick one in the header). The menu refreshes every 5 seconds. It says how many products it has; a long menu scrolls inside the panel (about 10 products show at a time, with the column names kept in view), so **Place order** stays close.
    - When the menu cannot be loaded (an amber `503`: the gateway cannot reach the region), a **product id** and **quantity** box appear instead. If the region is still unreachable when you press **Place order**, the order is parked (`202`) and delivered once the region is back; if it came back before the next menu refresh, the order is stored at once (`201`), like any other. If the menu stops loading after you typed quantities, those lines stay on screen under **Already in this order** and can still be changed: what is sent is exactly what is shown.
-5. **My order** appears once the order has an id, and follows its status every 2 seconds.
+5. **My order history**, at the top of the view, lists every order sent from this page, newest first: when it was placed (simulated day and time), the restaurant, the items, the region and the status.
+   - A stored order shows its live status, read every 2 seconds, and stops being read once it is `picked_up` or `canceled`. While the gateway cannot reach its region, the row keeps the last status it saw and says the region cannot be reached.
+   - A parked order shows `parked`, with its own **Ask again (same order id)** button: it sends the identical request, so it can never become two orders. Once the region has the order, the row turns into a stored order with its live status.
+   - A refused order shows `refused` and the reason.
+   - The list is kept in this browser, so it comes back after a reload, and every row then reads its live status from the database again. No API route lists a customer's orders, so a browser only knows the orders placed from it. **Clear history** empties the list; use it after the databases are rebuilt, when the old orders no longer exist. In mock mode nothing is kept: the mock data is gone after a reload anyway.
 
 Every order goes through the gateway. The possible answers:
 
 | Answer                    | Meaning                                                                       | What to do                                                                                             |
 | ------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `201` (green)             | stored; shows the order id, the region and the three timestamps               | follow it under **My order**                                                                           |
+| `201` (green)             | stored; shows the order id, the region and the three timestamps               | follow it under **My order history**                                                                   |
 | `200` (green)             | this order was sent before; the first answer again ("already placed before")  | nothing                                                                                                |
 | `202` (amber)             | the region cannot be reached; the order is parked and will be delivered later | press **Ask again (same order id)**. It sends the identical request, so it can never become two orders |
 | `409` (red)               | refused as a whole: `out_of_stock`, `unavailable` or `unknown_product`        | press **New order**                                                                                    |
@@ -89,14 +95,14 @@ Every order goes through the gateway. The possible answers:
 
 One name can be several dishes, for example a chain's own version of a dish (see the `scope`). So each dish gets its own result list and its own meta box. "Nearby" means your cell and the eight around it. Each row is a restaurant, its product, the price, the distance in metres and the region.
 
-| Panel                  | Route                                      |
-| ---------------------- | ------------------------------------------ |
-| Restaurants in my cell | `GET /vendors?geohash=&q=`                 |
-| Menu                   | `GET /vendors/{id}/menu` (gateway)         |
-| Place order            | `POST /orders`                             |
-| My order               | `GET /vendors/{id}/orders/{order_id}?day=` |
-| Dish search            | `GET /dishes?q=`                           |
-| Nearby                 | `GET /query/nearby?geohash=&dish=`         |
+| Panel                  | Route                                                                 |
+| ---------------------- | --------------------------------------------------------------------- |
+| Restaurants in my cell | `GET /vendors?geohash=&q=`                                            |
+| Menu                   | `GET /vendors/{id}/menu` (gateway)                                    |
+| Place order            | `POST /orders`                                                        |
+| My order history       | `GET /vendors/{id}/orders/{order_id}?day=`, one call per stored order |
+| Dish search            | `GET /dishes?q=`                                                      |
+| Nearby                 | `GET /query/nearby?geohash=&dish=`                                    |
 
 ## Ops (the operator, outside the system)
 
@@ -175,13 +181,13 @@ The made-up restaurants:
 1. Open **Customer**. The cell is already `w21z7`. Press **Search w21z7**.
 2. Press **Open menu** on `00a1f3c2`.
 3. Enter `2` for "Noodle soup" and press **Place order**.
-4. A green `201` names the order id and region `r1`. **My order** appears below with the status `received`.
+4. A green `201` names the order id and region `r1`. The order appears at the top under **My order history** with the status `received`.
 
 ### 3. Work the order in the kitchen
 
 1. Open **Region**, keep region `r1`, type `00a1f3c2` and press **Open**.
 2. The kitchen board shows your order. Press `accepted`, then `preparing`. Each answer reads "Order ... is now ...".
-3. Go back to **Customer**: **My order** now shows `preparing`.
+3. Go back to **Customer**: **My order history** now shows `preparing`.
 4. Back on **Region**, press `received` on the same order. The state machine does not allow going back, so you get `409`: "received lost to an earlier change; the order is preparing".
 
 ### 4. Sold out and restock

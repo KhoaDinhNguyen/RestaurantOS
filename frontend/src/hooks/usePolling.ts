@@ -5,6 +5,12 @@ import { useViewActive } from "./useViewActive";
 export interface Polled<T> {
   /** The latest answer for the current key, or null before the first one. */
   result: ApiResult<T> | null;
+  /**
+   * The data of the latest answer for the current key that had data. It
+   * stays while later answers are errors (a 503 while a region is cut off),
+   * so a screen can still show what it last knew.
+   */
+  lastData: T | null;
   loading: boolean;
   /** Ask again now, without waiting for the next tick. */
   refresh: () => void;
@@ -35,7 +41,8 @@ export function usePolling<T>(
   const [state, setState] = useState<{
     key: string | null;
     result: ApiResult<T> | null;
-  }>({ key: null, result: null });
+    lastData: T | null;
+  }>({ key: null, result: null, lastData: null });
   const [tick, setTick] = useState(0);
   /** What the last finished load was for, so a one-off load is not repeated. */
   const loaded = useRef<{ key: string; tick: number } | null>(null);
@@ -58,7 +65,12 @@ export function usePolling<T>(
       const result = await loadRef.current();
       if (stopped) return;
       loaded.current = { key, tick };
-      setState({ key, result });
+      setState((previous) => ({
+        key,
+        result,
+        lastData:
+          result.data ?? (previous.key === key ? previous.lastData : null),
+      }));
       if (intervalMs > 0) timer = setTimeout(run, intervalMs);
     };
     void run();
@@ -70,5 +82,11 @@ export function usePolling<T>(
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   const result = state.key === key ? state.result : null;
-  return { result, loading: key !== null && result === null, refresh };
+  const lastData = state.key === key ? state.lastData : null;
+  return {
+    result,
+    lastData,
+    loading: key !== null && result === null,
+    refresh,
+  };
 }

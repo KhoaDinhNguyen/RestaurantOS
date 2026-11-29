@@ -5,6 +5,8 @@ const TONES: Record<string, string> = {
   ready: "bg-emerald-100 text-emerald-800",
   picked_up: "bg-emerald-600 text-white",
   canceled: "bg-rose-100 text-rose-800",
+  parked: "bg-amber-100 text-amber-900",
+  refused: "bg-rose-100 text-rose-800",
   up: "bg-emerald-100 text-emerald-800",
   suspect: "bg-amber-100 text-amber-900",
   down: "bg-rose-600 text-white",
