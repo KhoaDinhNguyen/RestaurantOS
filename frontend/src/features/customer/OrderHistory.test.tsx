@@ -6,6 +6,7 @@ import type { OrderRequest } from "../../api/types";
 import { createMockServer } from "../../mocks/mockServer";
 import { CustomerPage } from "../../pages/CustomerPage";
 import { SimClockContext, type SimClockValue } from "../clock/context";
+import { OrderHistory, type HistoryEntry } from "./OrderHistory";
 
 const clock: SimClockValue = {
   clock: null,
@@ -279,6 +280,75 @@ describe("My order history", () => {
     await late.release(); // the row's 202 arrives last
     expect(history.getByText("ord-stored")).toBeVisible();
     expect(history.queryByText("parked")).toBeNull();
+  });
+
+  it("a row hands on its Ask again answer only while it is still shown", async () => {
+    const parked: HistoryEntry = {
+      request: {
+        channel: "web",
+        external_order_id: "ext-1",
+        vendor_id: "v-1",
+        customer_id: null,
+        customer_geohash: null,
+        order_day: 20,
+        order_time: "12:00:00",
+        items: [{ product_id: "p-1", quantity: 1 }],
+      },
+      names: {},
+      answer: {
+        status: 202,
+        data: {
+          outcome: null,
+          duplicate: false,
+          order_id: null,
+          order_day: null,
+          status: null,
+          menu_version: null,
+          committed_at: null,
+          refusal_reason: null,
+          queued: true,
+          region_id: "r2",
+          received_at: "2026-11-23T10:00:00Z",
+          acked_at: "2026-11-23T10:00:00Z",
+        },
+        error: null,
+        elapsedMs: 1,
+      },
+    };
+    let release = () => {};
+    setTransport(async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return { status: 202, body: parked.answer.data };
+    });
+    const user = userEvent.setup();
+    const askAgain = () =>
+      user.click(
+        screen.getByRole("button", { name: "Ask again (same order id)" }),
+      );
+    const answered = () =>
+      act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+    const onAnswer = vi.fn();
+    const view = render(
+      <OrderHistory
+        entries={[parked]}
+        onAnswer={onAnswer}
+        onClear={() => {}}
+      />,
+    );
+    await askAgain();
+    await answered();
+    expect(onAnswer).toHaveBeenCalledTimes(1); // still shown: handed on
+
+    await askAgain();
+    view.rerender(
+      <OrderHistory entries={[]} onAnswer={onAnswer} onClear={() => {}} />,
+    );
+    await answered();
+    expect(onAnswer).toHaveBeenCalledTimes(1); // row gone: dropped
   });
 
   it("ignores a saved history it cannot read", () => {

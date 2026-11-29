@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiResult } from "../../api/client";
 import { gatewayApi, getOrder, placeOrder } from "../../api/endpoints";
 import type { Order, OrderRequest, OrderResponse } from "../../api/types";
@@ -116,10 +116,19 @@ function HistoryRow({
   const known: Order | null = order.lastData;
   if (!finished && known !== null && FINAL.has(known.status)) setFinished(true);
 
+  // An answer that comes back after the row is gone (Clear history, or the
+  // page left while the request was out) belongs to no row: drop it.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const askAgain = useAction(placeOrder);
   const sendAgain = async () => {
     const again = await askAgain.run(request);
-    if (again.data) onAnswer(entry, again);
+    if (again.data && mounted.current) onAnswer(entry, again);
   };
 
   const items = known
