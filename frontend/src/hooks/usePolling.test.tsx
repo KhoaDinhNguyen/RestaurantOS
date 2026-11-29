@@ -72,4 +72,25 @@ describe("usePolling (one-off)", () => {
     await act(async () => {});
     expect(calls).toEqual(["A"]);
   });
+
+  it("keeps the last data through an error, and forgets it for another key", async () => {
+    const { result, rerender, calls } = setup();
+    await act(async () => calls[0].resolve(answer("A1")));
+    expect(result.current.lastData).toBe("A1");
+
+    act(() => result.current.refresh());
+    await act(async () =>
+      calls[1].resolve({
+        status: 503,
+        data: null,
+        error: { error: "region_unreachable", region_id: "r2" },
+        elapsedMs: 1,
+      }),
+    );
+    expect(result.current.result?.status).toBe(503);
+    expect(result.current.lastData).toBe("A1");
+
+    rerender({ k: "B" });
+    expect(result.current.lastData).toBeNull();
+  });
 });

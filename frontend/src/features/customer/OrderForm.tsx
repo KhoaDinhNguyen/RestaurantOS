@@ -19,11 +19,16 @@ import { newId } from "../../api/ids";
 /** The fixed `channel` for orders placed from this UI (playback uses `dhrd`). */
 const CHANNEL = "web";
 
-export interface PlacedOrder {
-  vendorId: string;
-  orderId: string;
-  day: number | null;
-}
+/**
+ * Called for every answer to `POST /orders` that has a body (stored, already
+ * placed, parked or refused), with the request that got it and the names of
+ * its products as the menu showed them (a product id typed by hand has none).
+ */
+export type OnOrderAnswer = (
+  request: OrderRequest,
+  answer: ApiResult<OrderResponse>,
+  names: Record<string, string>,
+) => void;
 
 /**
  * A vendor's menu (through the gateway) and `POST /orders`. One draft has one
@@ -33,11 +38,11 @@ export interface PlacedOrder {
 export function OrderForm({
   vendorId,
   geohash,
-  onPlaced,
+  onAnswer,
 }: {
   vendorId: string;
   geohash: string;
-  onPlaced: (order: PlacedOrder) => void;
+  onAnswer: OnOrderAnswer;
 }) {
   const { day, time } = useSimClock();
   const menu = usePolling(
@@ -69,9 +74,12 @@ export function OrderForm({
     const result = await placeOrder(request);
     setAnswer(result);
     setPending(false);
-    const body = result.data;
-    if (body?.order_id)
-      onPlaced({ vendorId, orderId: body.order_id, day: body.order_day });
+    if (result.data) {
+      const names: Record<string, string> = {};
+      for (const [id, line] of Object.entries(quantities))
+        names[id] = line.name;
+      onAnswer(request, result, names);
+    }
   };
 
   // The lines of the order are exactly the rows on screen: the menu's rows,
@@ -132,40 +140,54 @@ export function OrderForm({
   return (
     <Panel title={`Menu of ${vendorId}`}>
       <ApiStatus result={menu.result} loading={menu.loading} />
+      {menu.result?.data && menu.result.data.length > 0 && (
+        <p className="mb-1 text-xs text-slate-500">
+          {menu.result.data.length} product
+          {menu.result.data.length === 1 ? "" : "s"}
+        </p>
+      )}
       {menu.result?.data && (
-        <table className={tableClass}>
-          <thead>
-            <tr>
-              <th className={thClass}>product</th>
-              <th className={thClass}>price units</th>
-              <th className={thClass}>available</th>
-              <th className={thClass}>quantity</th>
-            </tr>
-          </thead>
-          <tbody>
-            {menu.result.data.map((m) => (
-              <tr key={m.product_id}>
-                <td className={tdClass}>{m.name}</td>
-                <td className={tdClass}>{m.price_units}</td>
-                <td className={tdClass}>
-                  {m.available ? "yes" : `no (${m.reason})`}
-                </td>
-                <td className={tdClass}>
-                  <input
-                    aria-label={`quantity of ${m.name}`}
-                    className={`${inputClass} w-16`}
-                    inputMode="numeric"
-                    disabled={sent !== null}
-                    value={quantities[m.product_id]?.quantity ?? ""}
-                    onChange={(e) =>
-                      setQuantity(m.product_id, m.name, e.target.value)
-                    }
-                  />
-                </td>
+        // About 10 products tall; a longer menu scrolls inside the panel,
+        // with the column names kept in view, so Place order stays close.
+        <div
+          role="region"
+          aria-label="menu"
+          className="max-h-[27rem] overflow-y-auto pr-1"
+        >
+          <table className={tableClass}>
+            <thead className="sticky top-0 bg-white">
+              <tr>
+                <th className={thClass}>product</th>
+                <th className={thClass}>price units</th>
+                <th className={thClass}>available</th>
+                <th className={thClass}>quantity</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {menu.result.data.map((m) => (
+                <tr key={m.product_id}>
+                  <td className={tdClass}>{m.name}</td>
+                  <td className={tdClass}>{m.price_units}</td>
+                  <td className={tdClass}>
+                    {m.available ? "yes" : `no (${m.reason})`}
+                  </td>
+                  <td className={tdClass}>
+                    <input
+                      aria-label={`quantity of ${m.name}`}
+                      className={`${inputClass} w-16`}
+                      inputMode="numeric"
+                      disabled={sent !== null}
+                      value={quantities[m.product_id]?.quantity ?? ""}
+                      onChange={(e) =>
+                        setQuantity(m.product_id, m.name, e.target.value)
+                      }
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {menuMissing && shownIds.length > 0 && (
         <table className={tableClass}>

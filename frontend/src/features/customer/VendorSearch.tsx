@@ -53,8 +53,18 @@ export function VendorSearch({
         </button>
       </form>
       <ApiStatus result={result} loading={loading} />
+      {result?.data && result.data.length > 0 && (
+        <p className="mb-1 text-xs text-slate-500">
+          {result.data.length} restaurant{result.data.length === 1 ? "" : "s"}
+        </p>
+      )}
       {result?.data && (
-        <ul className="space-y-1">
+        // About 15 rows tall; a longer list scrolls inside the panel, so the
+        // menu below stays close.
+        <ul
+          aria-label="restaurants"
+          className="max-h-[25rem] space-y-1 overflow-y-auto pr-1"
+        >
           {result.data.map((v) => (
             <li key={v.vendor_id} className="flex items-center gap-2 text-sm">
               <button

@@ -29,18 +29,18 @@ function renderForm(vendorId: string) {
     return server(method, url, body);
   };
   setTransport(spy);
-  const onPlaced = vi.fn();
+  const onAnswer = vi.fn();
   render(
     <SimClockContext.Provider value={clock}>
-      <OrderForm vendorId={vendorId} geohash="w21zk" onPlaced={onPlaced} />
+      <OrderForm vendorId={vendorId} geohash="w21zk" onAnswer={onAnswer} />
     </SimClockContext.Provider>,
   );
-  return { orders, onPlaced };
+  return { orders, onAnswer };
 }
 
 describe("OrderForm", () => {
   it("sends the simulated day and time and shows the stored order", async () => {
-    const { orders, onPlaced } = renderForm("00a1f3c2");
+    const { orders, onAnswer } = renderForm("00a1f3c2");
     const user = userEvent.setup();
     await user.type(
       await screen.findByLabelText("quantity of Noodle soup"),
@@ -57,7 +57,7 @@ describe("OrderForm", () => {
       order_time: "12:03:29",
       items: [{ product_id: "0012ab34cd56", quantity: 2 }],
     });
-    expect(onPlaced).toHaveBeenCalledOnce();
+    expect(onAnswer).toHaveBeenCalledOnce();
   });
 
   it("shows a parked order and asks again with the same order id", async () => {
@@ -103,7 +103,7 @@ describe("OrderForm", () => {
       });
       render(
         <SimClockContext.Provider value={clock}>
-          <OrderForm vendorId="00a1f3c2" geohash="w21z7" onPlaced={vi.fn()} />
+          <OrderForm vendorId="00a1f3c2" geohash="w21z7" onAnswer={vi.fn()} />
         </SimClockContext.Provider>,
       );
       const user = userEvent.setup({
@@ -152,7 +152,7 @@ describe("OrderForm", () => {
     });
     render(
       <SimClockContext.Provider value={clock}>
-        <OrderForm vendorId="00a1f3c2" geohash="w21z7" onPlaced={vi.fn()} />
+        <OrderForm vendorId="00a1f3c2" geohash="w21z7" onAnswer={vi.fn()} />
       </SimClockContext.Provider>,
     );
     const user = userEvent.setup();
