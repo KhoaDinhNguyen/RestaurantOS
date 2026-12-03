@@ -14,19 +14,80 @@ Restaurants are grouped into regions by location. Each region has its own Postgr
 | Working through a partition | orders for an unreachable region are parked and delivered later; a region keeps working when cut off from HQ; an order sent twice is stored once |
 | Distributed queries | questions that span regions are answered by scatter-gather, with three join strategies to compare |
 
-## Status
+## Current state
 
-The foundations are in place: the database schema, the shared Python code and a small development cluster. The services are being built as separate work packages.
+The implemented system includes the regional order path, streaming standbys and failover, HQ replication, distributed queries, dataset playback, fault injection, snapshots, and the invariant checker. A four-view React web UI covers HQ, regional kitchens, customers, and operations. Services can run as host processes during development or in containers for measured runs.
 
 ## Quick start
 
-Install the system components first: `docs/setup.md` (Ubuntu 24.04, or WSL 2 on Windows).
+This path starts the one-region development cluster from `infra/cluster.toml`, every backend service, the simulation control plane, and the web UI. For a multi-region cluster, change `regions` in that file and set `ROS_UI_REGIONS` to the same number.
+
+### 1. Install the prerequisites and dataset
+
+Follow `docs/setup.md` for Ubuntu 24.04 or WSL 2. It covers Docker, uv, Node.js, the PostgreSQL build tools, and the required ports. Put the cleaned dataset CSVs and `MANIFEST.csv` in `data/`; bootstrap needs them, but the unit tests and mock UI do not.
+
+### 2. Install the project and configure it
 
 ```bash
-uv sync                                         # Python 3.14 and all dependencies
+cp .env.example .env
+uv sync
 uv run pre-commit install --install-hooks
-docker compose -f infra/compose.yaml up -d      # HQ and one region, with standbys, and Toxiproxy
+cd frontend
+nvm install
+npm ci
+cd ..
+```
+
+Set these values in `.env`:
+
+```dotenv
+ROS_NETWORK=host
+ROS_UI_REGIONS=1
+ROS_SIM_CONTROL_ALLOWED_ORIGINS=http://localhost:5173
+```
+
+The control-plane origin must exactly match the address used to open the UI. It is required for the Ops view's state-changing buttons; read-only panels work without it.
+
+### 3. Build and load the cluster
+
+**This rebuilds the cluster from empty volumes and deletes its existing data.** Skip straight to the next step if the current cluster is already bootstrapped with the data and shape you want.
+
+```bash
+uv run rosctl bootstrap
+```
+
+### 4. Start the backend and control plane
+
+```bash
+uv run rosctl up       # gateway, coordinator, HQ worker, relays, and edge APIs
+uv run rosctl control  # playback, faults, nodes, scenarios, snapshots, and checks on :8002
+```
+
+`rosctl up` detaches its services and writes logs under `runs/services/`. `rosctl control` stays in the foreground; leave this terminal open.
+
+### 5. Start the web UI
+
+In a second terminal, from the repository root:
+
+```bash
+cd frontend
+nvm use
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite forwards the UI's API calls to the gateway, coordinator, control plane, and regional edge APIs. `frontend/PAGES.md` has a walkthrough of all four views.
+
+To try the UI without Docker, the backend, or the dataset, run `npm run dev:mock` instead. Mock mode uses made-up browser-local data and simulates a region cut off from HQ.
+
+To stop the demo, press Ctrl-C in the control-plane and Vite terminals, then run `uv run rosctl down` to stop the host-mode backend services. The database containers stay running.
+
+## Checks
+
+```bash
 uv run pytest -m "not integration and not cluster"
+cd frontend
+npm test -- --run
+npm run build
 ```
 
 ## Where to read next
@@ -34,6 +95,7 @@ uv run pytest -m "not integration and not cluster"
 | If you want to | Read |
 | --- | --- |
 | understand the design | `docs/architecture.md` |
+| use or develop the web UI | `frontend/README.md`, then `frontend/PAGES.md` |
 | build a part of it | `docs/work-packages/README.md`, then the brief of your package |
 | set up a machine | `docs/setup.md` |
 | know how we work: branches, tests, reviews | `CONTRIBUTING.md` |
